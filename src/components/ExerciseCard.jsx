@@ -133,7 +133,7 @@ export default function ExerciseCard({ exercise, value = {}, record, onChange, s
               {hasRecommendation && (
                 <p className="mt-1 text-sm font-semibold text-[#C8FF3D]">Recomendação {recommendation.suggested_load} kg · {recommendationAction}</p>
               )}
-              {hasPreviousLoad && record.exact_match === false && (
+              {hasPreviousLoad && record?.exact_match === false && (
                 <p className="mt-1 text-xs text-[#8E8E93]">Histórico equivalente: {record.matched_name}</p>
               )}
             </div>
