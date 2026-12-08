@@ -42,7 +42,7 @@ export async function getProgramStartState(profileId) {
     supabase.from('program_sessions').select('code,session_type')
       .eq('program_id', enrollment.program_id).order('day_order'),
     supabase.from('workout_sessions')
-      .select('workout_code,workout_date,created_at,program_exercise_exposures!program_exercise_exposures_workout_session_id_fkey(enrollment_id,completed_sets)')
+      .select('workout_code,workout_date,created_at,activity_mode,completion_percentage,distance_meters,duration_seconds,program_exercise_exposures!program_exercise_exposures_workout_session_id_fkey(enrollment_id,completed_sets)')
       .eq('profile_id', profileId).gte('created_at', enrollment.created_at)
       .is('archived_at', null)
       .order('workout_date', { ascending: false }).order('created_at', { ascending: false })

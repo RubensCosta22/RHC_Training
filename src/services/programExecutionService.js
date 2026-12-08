@@ -117,6 +117,8 @@ export async function getActiveProgramWorkout(profileId, sessionCode) {
     const latestExposure = latestByExercise.get(exercise.id)
     const latestLoad = latestExposure ? latestExposure.load : baselineByExercise.get(exercise.id)?.starting_load
     const movement = movements.get(catalogExercise?.movement_pattern_id)
+    const timed = exercise.execution_mode === 'timed'
+    const cardio = timed && session.prescription?.cardio?.exercise_order === exercise.sort_order
     return {
       id: exercise.id,
       programId: enrollment.program_id,
@@ -128,7 +130,8 @@ export async function getActiveProgramWorkout(profileId, sessionCode) {
       movementPattern: movement?.code || movement?.name || null,
       role: exercise.exercise_role,
       sets: prescribedSets,
-      reps: `${repsLabel(prescribedReps.min, prescribedReps.max)}${exercise.execution_mode === 'timed' ? ' s' : ''}${exercise.is_unilateral ? ' por lado' : ''}`,
+      reps: `${repsLabel(prescribedReps.min, prescribedReps.max)}${cardio ? ' min' : timed ? ' s' : ''}${exercise.is_unilateral ? ' por lado' : ''}`,
+      isCardio: cardio,
       executionMode: exercise.execution_mode || 'external_load',
       isUnilateral: exercise.is_unilateral === true,
       latestExposure: latestExposure || null,
@@ -142,7 +145,7 @@ export async function getActiveProgramWorkout(profileId, sessionCode) {
       repsMax: prescribedReps.max,
       targetRpeMin: exercise.target_rpe_min ?? phase?.target_rpe_min ?? null,
       targetRpeMax: exercise.target_rpe_max ?? phase?.target_rpe_max ?? null,
-      rest: exercise.rest_seconds_min || 60,
+      rest: cardio ? 0 : exercise.rest_seconds_min || 60,
       restMax: exercise.rest_seconds_max,
       progressionType: exercise.progression_type,
       loadIncrement: baselineByExercise.get(exercise.id)?.load_increment ?? exercise.default_load_increment,
@@ -181,6 +184,7 @@ export async function getRecentProgramExposures(enrollmentId, programExerciseId,
 export function calculateProgramSuggestion(exercise, value, previousFailures = 0) {
   const load = Number(value.weight || 0)
   if (exercise.progressionPaused) return { action: 'hold', suggestedLoad: load, reason: 'Progressão suspensa durante deload ou após o fim do ciclo.' }
+  if (exercise.isCardio) return { action: 'manual', suggestedLoad: null, reason: 'Cardio por duração.' }
   if (exercise.executionMode === 'timed') return { action: 'manual', suggestedLoad: null, reason: 'Registre segundos por série. Ao completar 40 s com controle, ajuste a dificuldade; sem aumento automático de carga.' }
   if (exercise.executionMode === 'bodyweight') return { action: 'manual', suggestedLoad: load, reason: 'Registre somente lastro extra (0 kg sem lastro). Progrida repetições; lastro é opcional, sem assistência.' }
   if (value.selectedName && value.selectedName !== exercise.name) return { action: 'manual', suggestedLoad: load, reason: 'Substituição com histórico próprio. Confirme carga, técnica e menor incremento do equipamento; não converter a carga do exercício principal.' }

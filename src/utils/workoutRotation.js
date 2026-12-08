@@ -25,10 +25,13 @@ export function getProgramWorkoutProgress(programSessions, workouts, enrollmentI
   const lastWorkout = workouts.find(workout => {
     const session = programSessions.find(item => item.code === workout.workout_code)
     if (!session) return false
-    // Running sessions have no strength exposures. Strength must belong to this cycle.
-    return session.session_type === 'running' || (workout.program_exercise_exposures || []).some(
-      exposure => exposure.enrollment_id === enrollmentId && Number(exposure.completed_sets) > 0
-    )
+    // Runs and manually confirmed sessions may have no exercise exposures.
+    const manualCompletion = workout.activity_mode === 'manual' && Number(workout.completion_percentage) === 100 &&
+      workout.distance_meters == null && workout.duration_seconds == null
+    return session.session_type === 'running' || manualCompletion ||
+      (workout.program_exercise_exposures || []).some(
+        exposure => exposure.enrollment_id === enrollmentId && Number(exposure.completed_sets) > 0
+      )
   })
   return {
     firstWorkoutType: programSessions[0]?.code || null,

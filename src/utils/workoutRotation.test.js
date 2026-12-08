@@ -67,6 +67,14 @@ describe('active cycle executions', () => {
     expect(getSuggestedWorkoutType({ programStart: progress, availableTypes: sessions.map(s=>s.code), schedule: { configured: true, workoutType: 'A' } })).toBe('B')
   })
 
+  it('advances after a manually confirmed session without exercise entries', () => {
+    const manual = { workout_code: 'A', activity_mode: 'manual', completion_percentage: 100 }
+    const progress = getProgramWorkoutProgress(sessions, [manual], 'new')
+    expect(getSuggestedWorkoutType({ programStart: progress, availableTypes: sessions.map((session) => session.code) })).toBe('B')
+    expect(getProgramWorkoutProgress(sessions, [{ ...manual, completion_percentage: 50 }], 'new').hasStarted).toBe(false)
+    expect(getProgramWorkoutProgress(sessions, [{ ...manual, distance_meters: 5000 }], 'new').hasStarted).toBe(false)
+  })
+
   it.each(['E','G'])('includes a saved run %s without exercise exposures', code => {
     const progress = getProgramWorkoutProgress(sessions, [{workout_code:code}, saved('D')], 'new')
     expect(progress.lastWorkoutType).toBe(code)
