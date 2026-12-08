@@ -18,7 +18,9 @@ function historyStatus(session) {
     completionPercentage: 100,
     badge: isRunning
       ? 'Corrida concluída'
-      : `${completedExercises}/${exercises.length} exercícios registrados`
+      : !exercises.length && session.activity_mode === 'manual' && Number(session.completion_percentage) === 100
+        ? 'Treino concluído'
+        : `${completedExercises}/${exercises.length} exercícios registrados`
   }
 }
 

@@ -419,7 +419,7 @@ function WorkoutSession({ profileId, type }) {
     return (
       <div key={exercise.id}>
         <ExerciseCard exercise={exercise} value={value} record={record} simplified={simplified} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />
-        {!simplified && exercise.programExerciseId && value.detailsOpen === true && <SmartExecutionPanel exercise={exercise} value={value} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />}
+        {!simplified && !exercise.isCardio && exercise.programExerciseId && value.detailsOpen === true && <SmartExecutionPanel exercise={exercise} value={value} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />}
       </div>
     )
   }
