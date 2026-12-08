@@ -29,10 +29,14 @@ import {
 } from '../services/workoutDraftService'
 import { getExerciseRecords } from '../services/workoutService'
 import { addPendingWorkout, isOnline } from '../utils/storage'
-import { friendlyError, sanitizeText } from '../utils/validation'
+import { friendlyError, LIMITS, sanitizeText } from '../utils/validation'
 import { toLocalDateKey } from '../utils/date'
 
 const today = () => toLocalDateKey()
+const workoutEffortOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+const effortNote = (effort) => `Esforço do treino: ${effort}/10`
+const effortNoteSeparator = ' · '
+const notesLimitWithEffort = LIMITS.notes - effortNote(10).length - effortNoteSeparator.length
 const emptyRunning = () => ({ mode: 'manual', distanceMeters: 0, durationSeconds: 0, averagePaceSecondsPerKm: null, timer: resetTimer(), gpsStatus: 'idle', status: 'idle' })
 const activeWorkoutTimer = (savedTimer) => {
   const safeTimer = savedTimer?.status === 'running' && !Number.isFinite(Date.parse(savedTimer.startedAt || ''))
@@ -87,6 +91,10 @@ function isRemoteNewer(localDraft, remoteDraft) {
 
 export default function Workout() {
   const { profileId, type } = useParams()
+  return <WorkoutSession key={`${profileId}:${type}`} profileId={profileId} type={type} />
+}
+
+function WorkoutSession({ profileId, type }) {
   const navigate = useNavigate()
   const [profile, setProfile] = useState(null)
   const [workout, setWorkout] = useState(null)
@@ -98,6 +106,8 @@ export default function Workout() {
   const [workoutTimer, setWorkoutTimer] = useState(resetTimer())
   const [timerNow, setTimerNow] = useState(Date.now())
   const [notes, setNotes] = useState('')
+  const [workoutEffort, setWorkoutEffort] = useState('')
+  const [showEffort, setShowEffort] = useState(false)
   const [exerciseValues, setExerciseValues] = useState({})
   const [running, setRunning] = useState(emptyRunning())
   const [draft, setDraft] = useState(null)
@@ -110,6 +120,9 @@ export default function Workout() {
   const initializationKeyRef = useRef(null)
   const [online, setOnline] = useState(isOnline())
   const [showDetails, setShowDetails] = useState(false)
+  const simplified = profile?.name?.trim().toLowerCase() === 'nicole'
+  const fixedGymName = simplified ? 'Gaviões' : null
+  const hasWorkoutEffort = workoutEffortOptions.includes(Number(workoutEffort))
 
   const enrollmentId = workout?.enrollment?.id || workout?.enrollment?.enrollment_id || null
   const planFingerprint = useMemo(() => workout ? createPlanFingerprint(workout, type) : null, [workout, type])
@@ -158,6 +171,7 @@ export default function Workout() {
     setDurationMinutes(String(payload.durationMinutes ?? '0'))
     setWorkoutTimer(activeWorkoutTimer(payload.workoutTimer))
     setNotes(payload.notes || '')
+    setWorkoutEffort(payload.workoutEffort || '')
     setExerciseValues(restored.values)
     setRunning({ ...emptyRunning(), ...(payload.running || {}) })
     setDraft(saved)
@@ -259,6 +273,7 @@ export default function Workout() {
     setDurationMinutes(String(payload.durationMinutes ?? '0'))
     setWorkoutTimer(activeWorkoutTimer(payload.workoutTimer))
     setNotes(payload.notes || '')
+    setWorkoutEffort(payload.workoutEffort || '')
     setExerciseValues(restored.values)
     setRunning({ ...emptyRunning(), ...(payload.running || {}) })
     setDraft({ ...pendingPlanDraft, planFingerprint })
@@ -276,12 +291,18 @@ export default function Workout() {
     setDurationMinutes('0')
     setWorkoutTimer(activeWorkoutTimer())
     setNotes('')
+    setWorkoutEffort('')
+    setShowEffort(false)
     setDraft(createWorkoutDraftIdentity({ userId, profileId, workoutType: type, programEnrollmentId: enrollmentId, planFingerprint }))
     setDraftStatus('Rascunho anterior descartado neste dispositivo.')
   }
 
   function draftPayload(nextExercises = exerciseValues, nextRunning = running, overrides = {}) {
-    return { gymName, date, durationMinutes, workoutTimer, notes, exerciseValues: nextExercises, running: nextRunning, ...overrides }
+    return {
+      gymName, date, durationMinutes, workoutTimer, notes, exerciseValues: nextExercises,
+      running: nextRunning, ...(simplified ? { workoutEffort } : {}), ...overrides,
+      ...(fixedGymName ? { gymName: fixedGymName } : {})
+    }
   }
 
   function persistLocal(nextExercises = exerciseValues, nextRunning = running, overrides = {}) {
@@ -318,6 +339,12 @@ export default function Workout() {
 
   async function finalizeWorkout() {
     if (savingRef.current || pendingPlanDraft || pendingRemoteDraft) return
+    if (simplified && !showEffort) {
+      setMessage('')
+      setShowEffort(true)
+      return
+    }
+    if (simplified && !hasWorkoutEffort) return
     savingRef.current = true
     setSaving(true)
     setMessage('')
@@ -334,15 +361,22 @@ export default function Workout() {
       })
       const exercises = workout.exercises.map((exercise) => {
         const values = exerciseValues[exercise.id] || {}
-        return { ...exercise, ...values, name: values.selectedName || exercise.name, originalName: exercise.name }
+        const entry = { ...exercise, ...values, name: values.selectedName || exercise.name, originalName: exercise.name }
+        if (simplified && !entry.setReps?.some((reps) => reps !== '' && reps != null)) {
+          delete entry.setReps
+        }
+        return entry
       })
+      const sessionNotes = simplified
+        ? [effortNote(workoutEffort), sanitizeText(notes, notesLimitWithEffort)].filter(Boolean).join(effortNoteSeparator)
+        : notes
       const payload = {
         profileId,
         workoutType: type,
         date,
-        gymName: sanitizeText(gymName, 80),
+        gymName: fixedGymName || sanitizeText(gymName, LIMITS.gymName),
         durationMinutes: automaticDurationMinutes,
-        notes,
+        notes: sessionNotes,
         exercises,
         draftId: local?.draftId || draft?.draftId,
         running: isRunningWorkout(workout) ? running : null
@@ -384,8 +418,8 @@ export default function Workout() {
     const record = resolveExerciseRecord(exercise, selectedName, records)
     return (
       <div key={exercise.id}>
-        <ExerciseCard exercise={exercise} value={value} record={record} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />
-        {exercise.programExerciseId && value.detailsOpen === true && <SmartExecutionPanel exercise={exercise} value={value} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />}
+        <ExerciseCard exercise={exercise} value={value} record={record} simplified={simplified} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />
+        {!simplified && exercise.programExerciseId && value.detailsOpen === true && <SmartExecutionPanel exercise={exercise} value={value} onChange={(nextValue) => updateExercise(exercise.id, nextValue)} />}
       </div>
     )
   }
@@ -435,16 +469,32 @@ export default function Workout() {
       </button>
       {showDetails && (
         <div className="mb-6 grid gap-3 bg-[#141416] p-4 md:grid-cols-2">
-          <label><span className="mb-1 block text-xs text-[#8E8E93]">Academia</span><input value={gymName} onChange={(event) => { const value = event.target.value; setGymName(value); persistLocal(exerciseValues, running, { gymName: value }) }} maxLength={80} placeholder="Ex: Smart Fit Centro" /></label>
+          <label><span className="mb-1 block text-xs text-[#8E8E93]">Academia</span><input value={fixedGymName || gymName} readOnly={Boolean(fixedGymName)} onChange={(event) => { const value = event.target.value; setGymName(value); persistLocal(exerciseValues, running, { gymName: value }) }} maxLength={LIMITS.gymName} placeholder="Ex: Smart Fit Centro" /></label>
           <label><span className="mb-1 block text-xs text-[#8E8E93]">Data</span><input type="date" value={date} onChange={(event) => { const value = event.target.value; setDate(value); persistLocal(exerciseValues, running, { date: value }) }} /></label>
-          <label className="md:col-span-2"><span className="mb-1 block text-xs text-[#8E8E93]">Observação geral</span><textarea rows="2" maxLength={500} value={notes} onChange={(event) => { const value = event.target.value; setNotes(value); persistLocal(exerciseValues, running, { notes: value }) }} placeholder="Como foi o treino?" /></label>
+          <label className="md:col-span-2"><span className="mb-1 block text-xs text-[#8E8E93]">Observação geral</span><textarea rows="2" maxLength={simplified ? notesLimitWithEffort : LIMITS.notes} value={notes} onChange={(event) => { const value = event.target.value; setNotes(value); persistLocal(exerciseValues, running, { notes: value }) }} placeholder="Como foi o treino?" /></label>
         </div>
       )}
 
       <section>{pendingExercises.map(renderExercise)}</section>
       {completedExercises.length > 0 && <section className="mt-8"><h2 className="mb-2 text-lg font-semibold text-[#F5F5F7]">Concluídos</h2>{completedExercises.map(renderExercise)}</section>}
-      {message && <p className="mt-4 border border-[#2A2A2E] bg-[#141416] p-3 text-sm text-[#F5F5F7]">{message}</p>}
-      <Button onClick={finalizeWorkout} disabled={saving || Boolean(pendingPlanDraft) || Boolean(pendingRemoteDraft)} className="sticky bottom-24 z-20 mt-8 w-full" icon={online ? Save : CloudOff}>{saving ? 'Salvando...' : 'Finalizar treino'}</Button>
+      {showEffort && (
+        <section className="mt-8 border border-[#2A2A2E] bg-[#141416] p-4">
+          <label className="block font-semibold text-[#F5F5F7]">
+            Esforço geral do treino
+            <select autoFocus className="mt-2" value={workoutEffort} disabled={saving} onChange={(event) => {
+              const value = event.target.value
+              setWorkoutEffort(value)
+              persistLocal(exerciseValues, running, { workoutEffort: value })
+            }}>
+              <option value="">Escolha de 1 a 10</option>
+              {workoutEffortOptions.map((value) => <option key={value} value={value}>{value}{value === 1 ? ' · Muito leve' : value === 10 ? ' · Máximo' : ''}</option>)}
+            </select>
+          </label>
+          <button type="button" className="mt-3 min-h-11 text-sm font-semibold text-[#8E8E93]" onClick={() => setShowEffort(false)} disabled={saving}>Voltar ao treino</button>
+        </section>
+      )}
+      {message && <p className="mt-4 border border-[#2A2A2E] bg-[#141416] p-3 text-sm text-[#F5F5F7]" role="status">{message}</p>}
+      <Button onClick={finalizeWorkout} disabled={saving || Boolean(pendingPlanDraft) || Boolean(pendingRemoteDraft) || (showEffort && !hasWorkoutEffort)} className={`z-20 w-full ${showEffort ? 'mt-3' : 'sticky bottom-24 mt-8'}`} icon={online ? Save : CloudOff}>{saving ? 'Salvando...' : showEffort ? 'Salvar treino' : 'Finalizar treino'}</Button>
     </div>
   )
 }

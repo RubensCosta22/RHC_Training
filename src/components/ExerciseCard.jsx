@@ -21,7 +21,7 @@ function recommendationLabel(action) {
   return null
 }
 
-export default function ExerciseCard({ exercise, value = {}, record, onChange }) {
+export default function ExerciseCard({ exercise, value = {}, record, onChange, simplified = false }) {
   const [showSwapOptions, setShowSwapOptions] = useState(false)
   const [recommendation, setRecommendation] = useState(null)
   const selectedName = value.selectedName || exercise.name
@@ -31,16 +31,17 @@ export default function ExerciseCard({ exercise, value = {}, record, onChange })
   const completedSetCount = completedSets.filter(Boolean).length
   const isExpanded = value.expanded !== false
   const showDetails = value.detailsOpen === true
-  const repsValue = getInitialReps(exercise, value)
+  const repsValue = simplified ? exercise.reps : getInitialReps(exercise, value)
   const previousLoad = selectedName === exercise.name && exercise.startingLoad != null && !recommendation ? exercise.startingLoad : record?.last_weight
   const hasPreviousLoad = exercise.executionMode !== 'timed' && exercise.executionMode !== 'bodyweight' && previousLoad != null && Number(previousLoad) > 0
   const hasBestLoad = record?.best_weight != null && Number(record.best_weight) > 0
   const recommendationAction = recommendationLabel(recommendation?.progression_action)
-  const hasRecommendation = !exercise.progressionPaused && exercise.executionMode !== 'timed' && exercise.executionMode !== 'bodyweight' && recommendationAction && recommendation?.suggested_load != null
+  const hasRecommendation = !simplified && !exercise.progressionPaused && exercise.executionMode !== 'timed' && exercise.executionMode !== 'bodyweight' && recommendationAction && recommendation?.suggested_load != null
 
   useEffect(() => {
     let active = true
     setRecommendation(null)
+    if (simplified) return undefined
     if (selectedName === exercise.name && exercise.latestExposure !== undefined) {
       setRecommendation(exercise.latestExposure); return undefined
     }
@@ -51,7 +52,7 @@ export default function ExerciseCard({ exercise, value = {}, record, onChange })
       .catch(() => { if (active) setRecommendation(null) })
 
     return () => { active = false }
-  }, [exercise.programEnrollmentId, exercise.programExerciseId, exercise.latestExposure, selectedName])
+  }, [exercise.programEnrollmentId, exercise.programExerciseId, exercise.latestExposure, selectedName, simplified])
 
   function update(patch) {
     onChange({ ...value, notes: value.notes || '', difficulty: value.difficulty || 'normal', ...patch })
@@ -99,7 +100,7 @@ export default function ExerciseCard({ exercise, value = {}, record, onChange })
           </button>
           <button type="button" onClick={() => update({ expanded: true, detailsOpen: true })} className="min-w-0 flex-1 text-left">
             <h3 className="truncate text-base font-semibold text-[#F5F5F7]">{selectedName}</h3>
-            <p className="mt-1 text-sm text-[#8E8E93]">{exercise.sets} × {repsValue || exercise.reps}{value.weight ? ` · ${value.weight} kg` : ''}{value.rpe ? ` · RPE ${value.rpe}` : ''}</p>
+            <p className="mt-1 text-sm text-[#8E8E93]">{exercise.sets} × {repsValue || exercise.reps}{value.weight ? ` · ${value.weight} kg` : ''}{!simplified && value.rpe ? ` · RPE ${value.rpe}` : ''}</p>
           </button>
           <ChevronRight size={20} className="text-[#8E8E93]" />
         </div>
@@ -132,7 +133,7 @@ export default function ExerciseCard({ exercise, value = {}, record, onChange })
               {hasRecommendation && (
                 <p className="mt-1 text-sm font-semibold text-[#C8FF3D]">Recomendação {recommendation.suggested_load} kg · {recommendationAction}</p>
               )}
-              {hasPreviousLoad && record.exact_match === false && (
+              {hasPreviousLoad && record?.exact_match === false && (
                 <p className="mt-1 text-xs text-[#8E8E93]">Histórico equivalente: {record.matched_name}</p>
               )}
             </div>
@@ -147,7 +148,7 @@ export default function ExerciseCard({ exercise, value = {}, record, onChange })
               <span className="text-xs font-semibold uppercase tracking-wide text-[#8E8E93]">{exercise.executionMode === 'bodyweight' ? 'Lastro extra (kg, opcional)' : exercise.executionMode === 'timed' ? 'Sem carga obrigatória' : 'Carga (kg)'}</span>
               <input disabled={exercise.executionMode === 'timed'} type="number" min="0" step="0.5" value={value.weight || ''} onChange={(event) => update({ weight: event.target.value })} placeholder={hasPreviousLoad ? String(previousLoad) : '0'} className="mt-1 w-full border-0 bg-transparent p-0 text-2xl font-semibold text-[#F5F5F7] outline-none" />
             </label>
-            {exercise.programExerciseId ? (
+            {exercise.programExerciseId || simplified ? (
               <div className="rounded-lg bg-[#141416] p-3">
                 <span className="text-xs font-semibold uppercase tracking-wide text-[#8E8E93]">Séries</span>
                 <p className="mt-1 text-2xl font-semibold text-[#F5F5F7]">{completedSetCount}/{exercise.sets}</p>
